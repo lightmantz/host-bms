@@ -2,18 +2,26 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Foundation\Auth\User as Authenticatable;
 
-class Customer extends Model
+class Customer extends Authenticatable
 {
     use HasFactory, SoftDeletes;
 
     protected $fillable = [
         'reference', 'type', 'name', 'contact_person', 'email',
+        'portal_password', 'portal_last_login_at', 'portal_enabled',
         'phone_primary', 'phone_alternative', 'address', 'city',
         'region', 'country', 'tin', 'notes', 'status',
+    ];
+
+    protected $hidden = ['portal_password'];
+
+    protected $casts = [
+        'portal_last_login_at' => 'datetime',
+        'portal_enabled'       => 'boolean',
     ];
 
     protected static function booted()
@@ -24,6 +32,12 @@ class Customer extends Model
                 $customer->reference = 'CUS-' . str_pad($last, 5, '0', STR_PAD_LEFT);
             }
         });
+    }
+
+    // The password column used by the portal auth guard
+    public function getAuthPassword()
+    {
+        return $this->portal_password;
     }
 
     public function contacts()

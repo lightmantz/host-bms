@@ -24,6 +24,7 @@ use App\Http\Controllers\ExportController;
 Route::middleware(['auth'])->group(function () {
 
     Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
+    Route::get('exports/customers', [\App\Http\Controllers\ExportController::class, 'customers'])->name('exports.customers');
 
     // Users
     Route::get('users', [UserController::class, 'index'])->name('users.index');

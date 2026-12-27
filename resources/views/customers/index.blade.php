@@ -3,6 +3,9 @@
 @section('subtitle', 'Manage your customers and contacts')
 
 @section('actions')
+    <a href="{{ route('exports.customers') }}" class="btn-secondary btn-sm">
+        <i class="bi bi-download"></i> Export CSV
+    </a>
     <a href="{{ route('customers.create') }}" class="btn-primary btn-sm">
         <i class="bi bi-plus-lg"></i> New Customer
     </a>
@@ -12,7 +15,6 @@
     <div class="card">
         <div class="card-body">
 
-            {{-- Filters --}}
             <form method="GET" class="mb-4 grid grid-cols-1 gap-2 md:grid-cols-6">
                 <input type="text" name="q" value="{{ request('q') }}" class="form-input md:col-span-3"
                        placeholder="Search name, reference, email, phone…">
@@ -27,7 +29,6 @@
                 </div>
             </form>
 
-            {{-- Table --}}
             <div class="overflow-x-auto">
                 <table class="table-base w-full">
                     <thead class="bg-slate-50">
@@ -64,8 +65,12 @@
                                 </span>
                             </td>
                             <td class="text-right whitespace-nowrap">
-                                <a href="{{ route('customers.show', $c) }}" class="btn-secondary btn-sm" title="View"><i class="bi bi-eye"></i></a>
-                                <a href="{{ route('customers.edit', $c) }}" class="btn-secondary btn-sm" title="Edit"><i class="bi bi-pencil"></i></a>
+                                <a href="{{ route('customers.show', $c) }}" class="btn-secondary btn-sm" title="View">
+                                    <i class="bi bi-eye"></i>
+                                </a>
+                                <a href="{{ route('customers.edit', $c) }}" class="btn-secondary btn-sm" title="Edit">
+                                    <i class="bi bi-pencil"></i>
+                                </a>
                             </td>
                         </tr>
                     @empty

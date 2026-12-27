@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Customer;
 use App\Models\Domain;
 use App\Models\Payment;
 use App\Models\Product;
@@ -10,6 +11,32 @@ use App\Models\User;
 
 class ExportController extends Controller
 {
+    public function customers()
+    {
+        $rows = Customer::orderBy('name')->get()->map(fn($c) => [
+            $c->reference,
+            $c->type,
+            $c->name,
+            $c->contact_person ?? '—',
+            $c->email ?? '—',
+            $c->phone_primary ?? '—',
+            $c->phone_alternative ?? '—',
+            $c->address ?? '—',
+            $c->city ?? '—',
+            $c->region ?? '—',
+            $c->country ?? '—',
+            $c->tin ?? '—',
+            $c->status,
+            $c->created_at->format('d/m/Y'),
+        ]);
+
+        return $this->csv('customers', [
+            'Reference', 'Type', 'Name', 'Contact Person',
+            'Email', 'Phone', 'Alt. Phone', 'Address',
+            'City', 'Region', 'Country', 'TIN', 'Status', 'Joined',
+        ], $rows);
+    }
+
     public function users()
     {
         $rows = User::with('roles')->orderBy('name')->get()->map(fn($u) => [
@@ -128,25 +155,17 @@ class ExportController extends Controller
         ], $rows);
     }
 
-    /**
-     * Stream a CSV download that opens directly in Excel.
-     */
     private function csv(string $baseName, array $headers, $rows)
     {
         $filename = $baseName . '-' . now()->format('Y-m-d_Hi') . '.csv';
 
         return response()->streamDownload(function () use ($headers, $rows) {
             $out = fopen('php://output', 'w');
-
-            // UTF-8 BOM so Excel reads special characters (TZS, accents) correctly
             fwrite($out, "\xEF\xBB\xBF");
-
             fputcsv($out, $headers);
-
             foreach ($rows as $row) {
                 fputcsv($out, $row);
             }
-
             fclose($out);
         }, $filename, [
             'Content-Type'        => 'text/csv; charset=UTF-8',

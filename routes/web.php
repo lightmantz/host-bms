@@ -24,6 +24,10 @@ use App\Http\Controllers\ExportController;
 Route::middleware(['auth'])->group(function () {
 
     Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
+    // Profile
+    Route::get('profile',           [\App\Http\Controllers\ProfileController::class, 'show'])->name('profile.view');
+    Route::get('profile/edit',      [\App\Http\Controllers\ProfileController::class, 'edit'])->name('profile.edit');
+    Route::post('profile/password', [\App\Http\Controllers\ProfileController::class, 'updatePassword'])->name('profile.password');
 
     // ── Users ────────────────────────────────────────────────────
     Route::middleware('permission:users.view')->group(function () {

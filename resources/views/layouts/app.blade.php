@@ -45,7 +45,6 @@
         @endphp
 
         <nav class="flex-1 space-y-1 overflow-y-auto px-3 py-2">
-
             <p class="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">Overview</p>
             @can('dashboard.view')
                 <a href="{{ route('dashboard') }}" class="sidebar-link {{ request()->routeIs('dashboard') ? 'active' : '' }}">
@@ -116,7 +115,6 @@
                     <a href="{{ route('audit-logs.index') }}" class="sidebar-link {{ request()->routeIs('audit-logs.*') ? 'active' : '' }}"><i class="bi bi-shield-check"></i> Audit Logs</a>
                 @endcan
             @endif
-
         </nav>
 
         <div class="border-t border-slate-800 px-3 py-3">
@@ -140,14 +138,70 @@
 
     {{-- ===== Main ===== --}}
     <div class="flex min-w-0 flex-1 flex-col">
-        <header class="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-white/85 px-6 py-3 backdrop-blur">
+        <header class="sticky top-0 z-30 flex items-center justify-between border-b border-slate-200 bg-white/85 px-6 py-3 backdrop-blur">
             <div>
                 <h1 class="text-base font-semibold text-slate-800">@yield('title', 'Dashboard')</h1>
                 @hasSection('subtitle')
                     <p class="text-xs text-slate-500">@yield('subtitle')</p>
                 @endif
             </div>
-            <div class="flex items-center gap-2">@yield('actions')</div>
+
+            <div class="flex items-center gap-2">
+                @yield('actions')
+
+                {{-- ===== User dropdown ===== --}}
+                <div class="relative ml-2" id="user-menu-wrap">
+                    <button type="button" id="user-menu-btn"
+                            class="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-brand-500/30">
+                        <span class="grid h-7 w-7 place-items-center rounded-full bg-brand-600 text-xs font-bold text-white">
+                            {{ strtoupper(substr(auth()->user()->name, 0, 1)) }}
+                        </span>
+                        <span class="hidden text-left leading-tight sm:block">
+                            <span class="block max-w-[140px] truncate text-xs font-semibold text-slate-800">{{ auth()->user()->name }}</span>
+                            <span class="block text-[10px] text-slate-500">{{ auth()->user()->getRoleNames()->first() ?? 'User' }}</span>
+                        </span>
+                        <i class="bi bi-chevron-down text-xs text-slate-400"></i>
+                    </button>
+
+                    <div id="user-menu" class="absolute right-0 z-50 mt-2 hidden w-60 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg">
+                        {{-- Profile header --}}
+                        <div class="border-b border-slate-100 px-4 py-3">
+                            <p class="text-sm font-semibold text-slate-800">{{ auth()->user()->name }}</p>
+                            <p class="text-xs text-slate-500">{{ auth()->user()->email }}</p>
+                            <p class="mt-1 text-[11px] text-slate-400">
+                                {{ auth()->user()->getRoleNames()->first() ?? 'User' }}
+                            </p>
+                        </div>
+
+                        <div class="p-1.5">
+                            {{-- Profile --}}
+                            <a href="{{ route('profile.view') }}"
+                               class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-700 hover:bg-slate-100">
+                                <i class="bi bi-person text-slate-500"></i> Profile
+                            </a>
+
+                            {{-- Settings (only if allowed) --}}
+                            @can('settings.view')
+                                <a href="{{ route('settings.index') }}"
+                                   class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-700 hover:bg-slate-100">
+                                    <i class="bi bi-gear text-slate-500"></i> Settings
+                                </a>
+                            @endcan
+
+                            <div class="my-1 border-t border-slate-100"></div>
+
+                            {{-- Logout --}}
+                            <form method="POST" action="{{ route('logout') }}">
+                                @csrf
+                                <button type="submit"
+                                        class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-red-600 hover:bg-red-50">
+                                    <i class="bi bi-box-arrow-right"></i> Logout
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
         </header>
 
         <main class="flex-1 px-6 py-6">
@@ -168,6 +222,32 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+<script>
+    // User dropdown toggle
+    (function () {
+        const btn  = document.getElementById('user-menu-btn');
+        const menu = document.getElementById('user-menu');
+        const wrap = document.getElementById('user-menu-wrap');
+        if (! btn || ! menu) return;
+
+        btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            menu.classList.toggle('hidden');
+        });
+
+        document.addEventListener('click', (e) => {
+            if (! wrap.contains(e.target)) {
+                menu.classList.add('hidden');
+            }
+        });
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') menu.classList.add('hidden');
+        });
+    })();
+</script>
+
 @stack('scripts')
 </body>
 </html>

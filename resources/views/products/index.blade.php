@@ -3,6 +3,9 @@
 @section('subtitle', 'Products, accessories & stock levels')
 
 @section('actions')
+    <a href="{{ route('exports.inventory') }}" class="btn-secondary btn-sm">
+        <i class="bi bi-download"></i> Export CSV
+    </a>
     <a href="{{ route('products.create') }}" class="btn-primary btn-sm">
         <i class="bi bi-plus-lg"></i> New Product
     </a>

@@ -3,6 +3,9 @@
 @section('subtitle', 'All customer payments & receipts')
 
 @section('actions')
+    <a href="{{ route('exports.payments') }}" class="btn-secondary btn-sm">
+        <i class="bi bi-download"></i> Export CSV
+    </a>
     <a href="{{ route('payments.create') }}" class="btn-primary btn-sm">
         <i class="bi bi-plus-lg"></i> Record Payment
     </a>

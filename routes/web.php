@@ -17,20 +17,22 @@ use App\Http\Controllers\CommunicationController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SettingController;
 use App\Http\Controllers\AuditLogController;
+use App\Http\Controllers\UserController;
+use App\Http\Controllers\ReminderLogController;
+use App\Http\Controllers\ExportController;
 
 Route::middleware(['auth'])->group(function () {
 
     Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
-    Route::get('reminders', [\App\Http\Controllers\ReminderLogController::class, 'index'])->name('reminders.index');
-Route::post('reminders/run', function () {
-    $r = app(\App\Services\ReminderService::class)->run();
-    return back()->with('success', "Reminder run complete: {$r['subscriptions']} subscription + {$r['domains']} domain sent, {$r['skipped']} skipped, {$r['failed']} failed.");
-})->name('reminders.run');
+
+    // Users
+    Route::get('users', [UserController::class, 'index'])->name('users.index');
 
     // Customers
     Route::resource('customers', CustomerController::class);
     Route::post('customers/{customer}/contacts', [CustomerController::class, 'storeContact'])->name('customers.contacts.store');
     Route::delete('customers/{customer}/contacts/{contact}', [CustomerController::class, 'destroyContact'])->name('customers.contacts.destroy');
+    Route::post('customers/{customer}/enable-portal', [CustomerController::class, 'enablePortal'])->name('customers.portal.enable');
 
     // Hosting Packages
     Route::resource('hosting-packages', HostingPackageController::class);
@@ -51,7 +53,7 @@ Route::post('reminders/run', function () {
     // Services
     Route::resource('services', ServiceController::class);
 
-    // Products
+    // Products / Inventory
     Route::post('products/{product}/stock', [ProductController::class, 'adjustStock'])->name('products.stock');
     Route::resource('products', ProductController::class);
 
@@ -104,6 +106,13 @@ Route::post('reminders/run', function () {
     Route::get('reports/operations', [ReportController::class, 'operations'])->name('reports.operations');
     Route::get('reports/{type}/export/{format}', [ReportController::class, 'export'])->name('reports.export');
 
+    // Reminders
+    Route::get('reminders', [ReminderLogController::class, 'index'])->name('reminders.index');
+    Route::post('reminders/run', function () {
+        $r = app(\App\Services\ReminderService::class)->run();
+        return back()->with('success', "Reminder run complete: {$r['subscriptions']} subscription + {$r['domains']} domain sent, {$r['skipped']} skipped, {$r['failed']} failed.");
+    })->name('reminders.run');
+
     // Settings
     Route::get('settings', [SettingController::class, 'index'])->name('settings.index');
     Route::post('settings', [SettingController::class, 'update'])->name('settings.update');
@@ -111,6 +120,13 @@ Route::post('reminders/run', function () {
     // Audit Logs
     Route::get('audit-logs', [AuditLogController::class, 'index'])->name('audit-logs.index');
     Route::get('audit-logs/{auditLog}', [AuditLogController::class, 'show'])->name('audit-logs.show');
+
+    // Exports (CSV)
+    Route::get('exports/users',         [ExportController::class, 'users'])->name('exports.users');
+    Route::get('exports/domains',       [ExportController::class, 'domains'])->name('exports.domains');
+    Route::get('exports/subscriptions', [ExportController::class, 'subscriptions'])->name('exports.subscriptions');
+    Route::get('exports/payments',      [ExportController::class, 'payments'])->name('exports.payments');
+    Route::get('exports/inventory',     [ExportController::class, 'inventory'])->name('exports.inventory');
 });
 
 require __DIR__.'/auth.php';

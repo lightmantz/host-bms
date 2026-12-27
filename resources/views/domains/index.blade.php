@@ -3,6 +3,9 @@
 @section('subtitle', 'Manage registered domains and renewals')
 
 @section('actions')
+    <a href="{{ route('exports.domains') }}" class="btn-secondary btn-sm">
+        <i class="bi bi-download"></i> Export CSV
+    </a>
     <a href="{{ route('domains.create') }}" class="btn-primary btn-sm">
         <i class="bi bi-plus-lg"></i> Register Domain
     </a>
@@ -60,14 +63,10 @@
                             <td class="text-slate-600">{{ $d->registrar ?? '—' }}</td>
                             <td>{{ $d->expiry_date?->format('d/m/Y') ?? '—' }}</td>
                             <td>
-                                @if($days === null)
-                                    —
-                                @elseif($days < 0)
-                                    <span class="badge-danger">{{ abs($days) }}d ago</span>
-                                @elseif($days <= 30)
-                                    <span class="badge-warn">{{ $days }}d</span>
-                                @else
-                                    <span class="text-slate-600">{{ $days }}d</span>
+                                @if($days === null) —
+                                @elseif($days < 0) <span class="badge-danger">{{ abs($days) }}d ago</span>
+                                @elseif($days <= 30) <span class="badge-warn">{{ $days }}d</span>
+                                @else <span class="text-slate-600">{{ $days }}d</span>
                                 @endif
                             </td>
                             <td>

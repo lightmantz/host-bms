@@ -3,6 +3,9 @@
 @section('subtitle', 'Manage hosting accounts and renewals')
 
 @section('actions')
+    <a href="{{ route('exports.subscriptions') }}" class="btn-secondary btn-sm">
+        <i class="bi bi-download"></i> Export CSV
+    </a>
     <a href="{{ route('subscriptions.create') }}" class="btn-primary btn-sm">
         <i class="bi bi-plus-lg"></i> New Subscription
     </a>

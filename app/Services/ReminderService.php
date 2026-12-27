@@ -10,7 +10,6 @@ use App\Models\ReminderLog;
 use App\Models\Setting;
 use App\Models\Subscription;
 use Barryvdh\DomPDF\Facade\Pdf;
-use Carbon\Carbon;
 use Illuminate\Support\Facades\Mail;
 
 class ReminderService
@@ -30,15 +29,15 @@ class ReminderService
             $d->refreshStatus();
         }
 
-        // Subscriptions
+        // Subscriptions: expiring_soon (30/14/7) + expired (optional overdue)
         foreach (Subscription::with(['customer', 'package', 'domain'])
-            ->where('status', 'expiring_soon')->get() as $sub) {
+            ->whereIn('status', ['expiring_soon', 'expired'])->get() as $sub) {
             $this->processSubscription($sub, $result);
         }
 
-        // Domains
+        // Domains: same
         foreach (Domain::with('customer')
-            ->where('status', 'expiring_soon')->get() as $domain) {
+            ->whereIn('status', ['expiring_soon', 'expired'])->get() as $domain) {
             $this->processDomain($domain, $result);
         }
 
@@ -50,7 +49,7 @@ class ReminderService
         $days = $sub->daysUntilExpiry();
         if ($days === null) return;
 
-        $window = $this->matchWindow($days);
+        [$window, $key] = $this->resolveReminderSlot($days);
         if ($window === null) return;
 
         if (! Setting::get("reminder_{$window}_enabled", '1') == '1') {
@@ -58,7 +57,9 @@ class ReminderService
             return;
         }
 
-        if ($this->alreadySent($sub, "sub_{$window}")) {
+        $type = "sub_{$key}";
+
+        if ($this->alreadySent($sub, $type)) {
             $result['skipped']++;
             return;
         }
@@ -71,12 +72,12 @@ class ReminderService
         // Find or create renewal invoice
         $invoice = $this->findOrCreateInvoice($sub);
 
-        $ok = $this->send($sub, "sub_{$window}", [
-            'customer_name' => $sub->customer->name,
-            'service'       => "Hosting — {$sub->package?->name}",
-            'expiry_date'   => $sub->expiry_date->format('d/m/Y'),
-            'amount'        => number_format((float) $sub->agreed_price, 0),
-            'invoice_number'=> $invoice?->invoice_number ?? '—',
+        $ok = $this->send($sub, $type, [
+            'customer_name'  => $sub->customer->name,
+            'service'        => "Hosting — {$sub->package?->name}",
+            'expiry_date'    => $sub->expiry_date->format('d/m/Y'),
+            'amount'         => number_format((float) $sub->agreed_price, 0),
+            'invoice_number' => $invoice?->invoice_number ?? '—',
         ], $invoice);
 
         $ok ? $result['subscriptions']++ : $result['failed']++;
@@ -87,7 +88,7 @@ class ReminderService
         $days = $domain->daysUntilExpiry();
         if ($days === null) return;
 
-        $window = $this->matchWindow($days);
+        [$window, $key] = $this->resolveReminderSlot($days);
         if ($window === null) return;
 
         if (! Setting::get("reminder_{$window}_enabled", '1') == '1') {
@@ -95,7 +96,9 @@ class ReminderService
             return;
         }
 
-        if ($this->alreadySent($domain, "domain_{$window}")) {
+        $type = "domain_{$key}";
+
+        if ($this->alreadySent($domain, $type)) {
             $result['skipped']++;
             return;
         }
@@ -105,24 +108,44 @@ class ReminderService
             return;
         }
 
-        $ok = $this->send($domain, "domain_{$window}", [
-            'customer_name' => $domain->customer->name,
-            'service'       => "Domain — {$domain->full_name}",
-            'expiry_date'   => $domain->expiry_date->format('d/m/Y'),
-            'amount'        => number_format((float) $domain->selling_price, 0),
-            'invoice_number'=> '—',
+        $ok = $this->send($domain, $type, [
+            'customer_name'  => $domain->customer->name,
+            'service'        => "Domain — {$domain->full_name}",
+            'expiry_date'    => $domain->expiry_date->format('d/m/Y'),
+            'amount'         => number_format((float) $domain->selling_price, 0),
+            'invoice_number' => '—',
         ], null);
 
         $ok ? $result['domains']++ : $result['failed']++;
     }
 
-    /** Map days-until-expiry to the closest reminder window */
-    private function matchWindow(int $days): ?int
+    /**
+     * Map days-until-expiry to a reminder slot.
+     *
+     * Returns [window, key]:
+     *   [30, '30']       — 30-day reminder (23..30 days left)
+     *   [14, '14']       — 14-day reminder (7..14 days left)
+     *   [7,  '7']        — 7-day reminder  (1..6 days left)
+     *   [0,  'expiry']   — expiry-day notice (0 days left)
+     *   [-1, 'overdue']  — overdue notice   (negative days)
+     *   [null, null]     — no slot matches
+     */
+    private function resolveReminderSlot(int $days): array
     {
-        foreach (self::WINDOWS as $w) {
-            if ($days <= $w && $days > ($w - 7)) return $w;
+        if ($days <= -1) {
+            return [0, 'overdue'];     // uses grace_period / reminder_overdue_enabled
         }
-        return null;
+        if ($days === 0) {
+            return [0, 'expiry'];
+        }
+
+        foreach (self::WINDOWS as $w) {
+            if ($days <= $w && $days > ($w - 7)) {
+                return [$w, (string) $w];
+            }
+        }
+
+        return [null, null];
     }
 
     private function alreadySent($model, string $type): bool
@@ -136,7 +159,6 @@ class ReminderService
 
     private function findOrCreateInvoice(Subscription $sub): ?Invoice
     {
-        // Existing unpaid invoice for this subscription
         $existing = Invoice::where('reference_type', Subscription::class)
             ->where('reference_id', $sub->id)
             ->whereIn('status', ['unpaid', 'partially_paid', 'overdue'])
@@ -154,22 +176,42 @@ class ReminderService
 
     private function send($model, string $type, array $vars, ?Invoice $invoice): bool
     {
-        $template = EmailTemplate::forSlug('expiry_reminder');
-        $subject  = $template?->subject ?? 'Reminder: {{service}} expires on {{expiry_date}}';
-        $body     = $template?->body    ?? '<p>Dear {{customer_name}}, your {{service}} expires on {{expiry_date}}.</p>';
+        // Choose the right template by reminder type.
+        // Type formats: sub_30, domain_30, sub_14, sub_7, sub_expiry, domain_overdue, etc.
+        $slug = match (true) {
+            str_ends_with($type, '_30')     => 'expiry_reminder_30',
+            str_ends_with($type, '_14')     => 'expiry_reminder_14',
+            str_ends_with($type, '_7')      => 'expiry_reminder_7',
+            str_ends_with($type, '_expiry') => 'expiry_reminder_expiry',
+            str_ends_with($type, '_overdue')=> 'expiry_reminder_overdue',
+            default                         => 'expiry_reminder',
+        };
 
-        foreach ($vars as $k => $v) {
-            $subject = str_replace('{{'.$k.'}}', $v, $subject);
-            $body    = str_replace('{{'.$k.'}}', $v, $body);
+        $template = EmailTemplate::forSlug($slug) ?? EmailTemplate::forSlug('expiry_reminder');
+
+        $subject = $template?->subject ?? 'Reminder: {{service}} expires on {{expiry_date}}';
+        $body    = $template?->body    ?? '<p>Dear {{customer_name}}, your {{service}} expires on {{expiry_date}}.</p>';
+
+        // Replace all placeholders, including business_name (referenced in the new templates)
+        $businessName = Setting::get('business_name', config('app.name'));
+
+        $allVars = array_merge($vars, [
+            'business_name' => $businessName,
+        ]);
+
+        foreach ($allVars as $k => $v) {
+            $subject = str_replace('{{' . $k . '}}', (string) $v, $subject);
+            $body    = str_replace('{{' . $k . '}}', (string) $v, $body);
         }
 
-        $businessName = Setting::get('business_name', config('app.name'));
+        // Append standard footer
         $footer = "\n<p><strong>{$businessName}</strong><br>"
             . Setting::get('business_phone', '') . ' · '
             . Setting::get('business_email', '') . '</p>';
         $body .= $footer;
 
         $email = $model->customer->email;
+
         $log = ReminderLog::create([
             'remindable_type' => get_class($model),
             'remindable_id'   => $model->id,

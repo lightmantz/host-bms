@@ -27,7 +27,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('exports/customers', [\App\Http\Controllers\ExportController::class, 'customers'])->name('exports.customers');
 
     // Users
-    Route::get('users', [UserController::class, 'index'])->name('users.index');
+    Route::resource('users', \App\Http\Controllers\UserController::class);
 
     // Customers
     Route::resource('customers', CustomerController::class);

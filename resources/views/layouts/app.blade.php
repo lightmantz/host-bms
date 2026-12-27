@@ -49,6 +49,9 @@
             <a href="{{ route('communications.index') }}" class="sidebar-link {{ request()->routeIs('communications.*') ? 'active' : '' }}"><i class="bi bi-envelope"></i> Communications</a>
 
             <p class="px-3 pb-1 pt-4 text-[11px] font-semibold uppercase tracking-wider text-slate-500">System</p>
+            <a href="{{ route('users.index') }}" class="sidebar-link {{ request()->routeIs('users.*') ? 'active' : '' }}">
+                <i class="bi bi-person-badge"></i> Users
+            </a>
             <a href="{{ route('reports.index') }}" class="sidebar-link {{ request()->routeIs('reports.*') ? 'active' : '' }}"><i class="bi bi-bar-chart"></i> Reports</a>
             <a href="{{ route('settings.index') }}" class="sidebar-link {{ request()->routeIs('settings.*') ? 'active' : '' }}"><i class="bi bi-gear"></i> Settings</a>
             <a href="{{ route('audit-logs.index') }}" class="sidebar-link {{ request()->routeIs('audit-logs.*') ? 'active' : '' }}"><i class="bi bi-shield-check"></i> Audit Logs</a>

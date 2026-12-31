@@ -3,9 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Models\Customer;
+use App\Models\Domain;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Models\Setting;
+use App\Models\Subscription;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -53,16 +55,54 @@ class InvoiceController extends Controller
     public function create(Request $request)
     {
         $customerId = $request->integer('customer_id') ?: null;
+        $prefill    = null;
+
+        // Prefill from subscription
+        if ($subId = $request->integer('subscription_id')) {
+            $sub = Subscription::with('customer', 'package', 'domain')->find($subId);
+            if ($sub) {
+                $prefill = [
+                    'customer_id'  => $sub->customer_id,
+                    'invoice_type' => 'hosting_renewal',
+                    'items'        => [[
+                        'description' => "Hosting — {$sub->package?->name} ({$sub->reference})",
+                        'quantity'    => 1,
+                        'unit_price'  => (float) $sub->agreed_price,
+                        'discount'    => 0,
+                    ]],
+                    'notes'        => "Renewal for subscription {$sub->reference}",
+                ];
+            }
+        }
+
+        // Prefill from domain
+        if ($domId = $request->integer('domain_id')) {
+            $dom = Domain::with('customer')->find($domId);
+            if ($dom) {
+                $prefill = [
+                    'customer_id'  => $dom->customer_id,
+                    'invoice_type' => 'domain_renewal',
+                    'items'        => [[
+                        'description' => "Domain renewal — {$dom->full_name}",
+                        'quantity'    => 1,
+                        'unit_price'  => (float) $dom->selling_price,
+                        'discount'    => 0,
+                    ]],
+                    'notes'        => "Renewal for {$dom->full_name}",
+                ];
+            }
+        }
 
         return view('invoices.create', [
-            'invoice'   => new Invoice([
+            'invoice' => new Invoice([
                 'invoice_date' => now(),
                 'due_date'     => now()->addDays((int) Setting::get('payment_terms_days', 7)),
                 'status'       => 'draft',
                 'invoice_type' => $request->string('type', 'general_service')->toString(),
-                'customer_id'  => $customerId,
+                'customer_id'  => $customerId ?? ($prefill['customer_id'] ?? null),
             ]),
             'customers' => Customer::where('status', 'active')->orderBy('name')->get(['id', 'name', 'reference']),
+            'prefill'   => $prefill,
         ]);
     }
 
@@ -70,7 +110,7 @@ class InvoiceController extends Controller
     {
         $data = $this->validated($request);
 
-        DB::transaction(function () use ($data, $request) {
+        $invoice = DB::transaction(function () use ($data, $request) {
             $invoice = Invoice::create([
                 'invoice_number'      => Invoice::generateNumber(),
                 'customer_id'         => $data['customer_id'],
@@ -89,10 +129,9 @@ class InvoiceController extends Controller
 
             foreach ($request->input('items', []) as $row) {
                 if (empty($row['description'])) continue;
-                $qty = (float) ($row['quantity'] ?? 1);
+                $qty   = (float) ($row['quantity'] ?? 1);
                 $price = (float) ($row['unit_price'] ?? 0);
-                $disc = (float) ($row['discount'] ?? 0);
-                $lineTotal = max(0, ($qty * $price) - $disc);
+                $disc  = (float) ($row['discount'] ?? 0);
 
                 InvoiceItem::create([
                     'invoice_id'  => $invoice->id,
@@ -100,18 +139,14 @@ class InvoiceController extends Controller
                     'quantity'    => $qty,
                     'unit_price'  => $price,
                     'discount'    => $disc,
-                    'total'       => $lineTotal,
+                    'total'       => max(0, ($qty * $price) - $disc),
                 ]);
             }
 
             $invoice->updateTotals();
 
-            if (in_array($invoice->status, ['unpaid', 'partially_paid', 'overdue'])) {
-                // nothing else — updateTotals already set it
-            }
+            return $invoice;
         });
-
-        $invoice = Invoice::latest('id')->first();
 
         return redirect()->route('invoices.show', $invoice)
             ->with('success', "Invoice {$invoice->invoice_number} created.");
@@ -161,9 +196,9 @@ class InvoiceController extends Controller
             $invoice->items()->delete();
             foreach ($request->input('items', []) as $row) {
                 if (empty($row['description'])) continue;
-                $qty = (float) ($row['quantity'] ?? 1);
+                $qty   = (float) ($row['quantity'] ?? 1);
                 $price = (float) ($row['unit_price'] ?? 0);
-                $disc = (float) ($row['discount'] ?? 0);
+                $disc  = (float) ($row['discount'] ?? 0);
                 InvoiceItem::create([
                     'invoice_id'  => $invoice->id,
                     'description' => $row['description'],
@@ -188,8 +223,6 @@ class InvoiceController extends Controller
         $invoice->delete();
         return redirect()->route('invoices.index')->with('success', 'Invoice deleted.');
     }
-
-    // ----- Actions -----
 
     public function issue(Invoice $invoice)
     {
@@ -226,8 +259,8 @@ class InvoiceController extends Controller
         }
 
         $subject = "Invoice {$invoice->invoice_number} from " . Setting::get('business_name', config('app.name'));
-        $body = view('emails.invoice', compact('invoice'))->render();
-        $pdf  = Pdf::loadView('pdf.invoice', compact('invoice'))->setPaper('a4')->output();
+        $body    = view('emails.invoice', compact('invoice'))->render();
+        $pdf     = Pdf::loadView('pdf.invoice', compact('invoice'))->setPaper('a4')->output();
 
         try {
             Mail::html($body, function ($msg) use ($invoice, $subject, $pdf) {
@@ -240,8 +273,6 @@ class InvoiceController extends Controller
             return back()->with('error', 'Email failed: ' . $e->getMessage());
         }
     }
-
-    // ----- Helpers -----
 
     private function validated(Request $request): array
     {

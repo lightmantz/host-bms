@@ -13,7 +13,7 @@ class AuditLog extends Model
 
     protected $casts = [
         'previous_values' => 'array',
-        'new_values' => 'array',
+        'new_values'      => 'array',
     ];
 
     public function user()
@@ -26,17 +26,24 @@ class AuditLog extends Model
         return $this->morphTo();
     }
 
-    public static function record(string $action, ?Model $model = null, array $previous = [], array $new = []): void
-    {
-        static::create([
-            'user_id' => auth()->id(),
-            'action' => $action,
+    /**
+     * Record an audit event.
+     */
+    public static function record(
+        string $action,
+        ?Model $model = null,
+        array $previous = [],
+        array $new = []
+    ): self {
+        return static::create([
+            'user_id'        => auth()->id(),
+            'action'         => $action,
             'auditable_type' => $model ? get_class($model) : null,
-            'auditable_id' => $model?->getKey(),
-            'previous_values' => $previous ?: null,
-            'new_values' => $new ?: null,
-            'ip_address' => request()->ip(),
-            'user_agent' => request()->userAgent(),
+            'auditable_id'   => $model?->getKey(),
+            'previous_values'=> $previous ?: null,
+            'new_values'     => $new ?: null,
+            'ip_address'     => request()->ip(),
+            'user_agent'     => substr((string) request()->userAgent(), 0, 500),
         ]);
     }
 }

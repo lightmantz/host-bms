@@ -1,14 +1,21 @@
 @csrf
 @php
-    $existingItems = old('items', isset($invoice) && $invoice->exists
-        ? $invoice->items->map(fn($i) => [
+    $defaultItem = ['description' => '', 'quantity' => 1, 'unit_price' => 0, 'discount' => 0];
+
+    if (isset($prefill['items']) && count($prefill['items']) > 0) {
+        $existingItems = old('items', $prefill['items']);
+    } elseif (old('items')) {
+        $existingItems = old('items');
+    } elseif (isset($invoice) && $invoice->exists) {
+        $existingItems = $invoice->items->map(fn($i) => [
             'description' => $i->description,
             'quantity'    => $i->quantity,
             'unit_price'  => $i->unit_price,
             'discount'    => $i->discount,
-        ])->toArray()
-        : [['description' => '', 'quantity' => 1, 'unit_price' => 0, 'discount' => 0]]
-    );
+        ])->toArray();
+    } else {
+        $existingItems = [$defaultItem];
+    }
 @endphp
 
 <div class="grid grid-cols-1 gap-4 md:grid-cols-12">
@@ -18,7 +25,8 @@
         <select name="customer_id" class="form-select" required>
             <option value="">— Select —</option>
             @foreach($customers as $c)
-                <option value="{{ $c->id }}" @selected(old('customer_id', $invoice->customer_id ?? '')==$c->id)>
+                <option value="{{ $c->id }}"
+                    @selected(old('customer_id', $invoice->customer_id ?? ($prefill['customer_id'] ?? ''))==$c->id)>
                     {{ $c->name }} ({{ $c->reference }})
                 </option>
             @endforeach
@@ -29,7 +37,8 @@
         <label class="form-label">Invoice Type <span class="text-red-500">*</span></label>
         <select name="invoice_type" class="form-select" required>
             @foreach(['hosting_subscription','domain_registration','domain_renewal','hosting_renewal','computer_repair','product_sale','website_development','general_service'] as $t)
-                <option value="{{ $t }}" @selected(old('invoice_type', $invoice->invoice_type ?? 'general_service')===$t)>
+                <option value="{{ $t }}"
+                    @selected(old('invoice_type', $invoice->invoice_type ?? ($prefill['invoice_type'] ?? 'general_service'))===$t)>
                     {{ ucfirst(str_replace('_', ' ', $t)) }}
                 </option>
             @endforeach
@@ -39,7 +48,7 @@
     <div class="md:col-span-3">
         <label class="form-label">Status <span class="text-red-500">*</span></label>
         <select name="status" class="form-select" required>
-            <option value="draft" @selected(old('status', $invoice->status ?? 'draft')==='draft')>Draft</option>
+            <option value="draft"  @selected(old('status', $invoice->status ?? 'draft')==='draft')>Draft</option>
             <option value="unpaid" @selected(old('status', $invoice->status ?? '')==='unpaid')>Unpaid (issue now)</option>
         </select>
     </div>
@@ -94,7 +103,7 @@
 
     <div class="md:col-span-12">
         <label class="form-label">Notes</label>
-        <textarea name="notes" rows="2" class="form-input">{{ old('notes', $invoice->notes ?? '') }}</textarea>
+        <textarea name="notes" rows="2" class="form-input">{{ old('notes', $prefill['notes'] ?? ($invoice->notes ?? '')) }}</textarea>
     </div>
 </div>
 

@@ -3,6 +3,10 @@
 @section('subtitle', 'Domain details & renewal history')
 
 @section('actions')
+    <form action="{{ route('domains.invoice', $domain) }}" method="POST" class="inline">
+        @csrf
+        <button class="btn-secondary btn-sm"><i class="bi bi-receipt"></i> Generate Invoice</button>
+    </form>
     <a href="{{ route('domains.renew.form', $domain) }}" class="btn-primary btn-sm">
         <i class="bi bi-arrow-repeat"></i> Renew
     </a>

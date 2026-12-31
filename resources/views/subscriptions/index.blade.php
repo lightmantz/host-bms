@@ -79,9 +79,13 @@
                                 <span class="{{ $badge }}">{{ ucfirst(str_replace('_',' ', $s->status)) }}</span>
                             </td>
                             <td class="text-right whitespace-nowrap">
-                                <a href="{{ route('subscriptions.show', $s) }}" class="btn-secondary btn-sm"><i class="bi bi-eye"></i></a>
-                                <a href="{{ route('subscriptions.edit', $s) }}" class="btn-secondary btn-sm"><i class="bi bi-pencil"></i></a>
+                                <a href="{{ route('subscriptions.show', $s) }}" class="btn-secondary btn-sm" title="View"><i class="bi bi-eye"></i></a>
+                                <a href="{{ route('subscriptions.edit', $s) }}" class="btn-secondary btn-sm" title="Edit"><i class="bi bi-pencil"></i></a>
                                 <a href="{{ route('subscriptions.renew.form', $s) }}" class="btn-primary btn-sm" title="Renew"><i class="bi bi-arrow-repeat"></i></a>
+                                <form action="{{ route('subscriptions.invoice', $s) }}" method="POST" class="inline">
+                                    @csrf
+                                    <button class="btn-secondary btn-sm" title="Generate Invoice"><i class="bi bi-receipt"></i></button>
+                                </form>
                             </td>
                         </tr>
                     @empty

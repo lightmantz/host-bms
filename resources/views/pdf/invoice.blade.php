@@ -1,112 +1,223 @@
-@extends('pdf.layout')
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>Invoice {{ $invoice->invoice_number }}</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { font-family: DejaVu Sans, Arial, sans-serif; font-size: 11px; color: #1e293b; margin: 0; padding: 30px 40px 60px; }
+        table { width: 100%; border-collapse: collapse; }
 
-@section('title', 'Invoice ' . $invoice->invoice_number)
+        /* Header */
+        .header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 6px; }
+        .header-left { flex: 1; }
+        .header-left img { max-height: 70px; max-width: 260px; }
+        .header-left .brand-text { font-size: 24px; font-weight: bold; color: #2563eb; }
+        .header-left .contact { font-size: 11px; color: #475569; margin-top: 4px; line-height: 1.5; }
 
-@section('content')
+        .header-right { text-align: right; }
+        .title-line { font-size: 13px; font-weight: bold; letter-spacing: 1px; color: #dc2626; text-transform: uppercase; }
+        .title-main { font-size: 26px; font-weight: bold; letter-spacing: 2px; color: #dc2626; text-transform: uppercase; margin-top: 2px; }
+
+        /* Divider */
+        .hr-red { border: 0; border-top: 3px solid #dc2626; margin: 10px 0 16px; }
+        .hr-grey { border: 0; border-top: 1px solid #e2e8f0; margin: 10px 0; }
+
+        /* Info block: meta + bill-to */
+        .meta-row { display: flex; justify-content: space-between; margin-bottom: 14px; }
+        .meta-left { width: 45%; }
+        .meta-right { width: 45%; text-align: left; }
+        .meta-line { line-height: 1.7; font-size: 11px; }
+        .meta-line strong { color: #475569; font-weight: normal; }
+        .meta-value { color: #0f172a; font-weight: 600; }
+        .label-upper { font-size: 11px; font-weight: bold; color: #475569; text-transform: uppercase; margin-bottom: 4px; }
+
+        /* Items table */
+        .items { margin-top: 8px; }
+        .items thead th {
+            background: #f1f5f9;
+            color: #475569;
+            font-size: 10px;
+            text-transform: uppercase;
+            letter-spacing: .5px;
+            padding: 8px 8px;
+            text-align: left;
+            border-top: 1px solid #cbd5e1;
+            border-bottom: 1px solid #cbd5e1;
+        }
+        .items tbody td {
+            padding: 8px 8px;
+            border-bottom: 1px solid #e2e8f0;
+            font-size: 11px;
+        }
+        .items .num { text-align: right; }
+        .items .center { text-align: center; }
+
+        /* Totals */
+        .totals { width: 40%; margin-left: auto; margin-top: 12px; }
+        .totals td { padding: 4px 8px; font-size: 11px; }
+        .totals .label { text-align: right; color: #475569; }
+        .totals .value { text-align: right; font-weight: 600; }
+        .totals .grand { border-top: 2px solid #0f172a; font-size: 14px; font-weight: bold; color: #0f172a; padding-top: 6px; }
+
+        /* Terms & Signature */
+        .terms { margin-top: 24px; }
+        .terms-title { font-size: 11px; font-weight: bold; color: #0f172a; text-transform: uppercase; letter-spacing: .5px; margin-bottom: 6px; }
+        .terms-body { font-size: 10px; color: #334155; line-height: 1.6; white-space: pre-line; }
+
+        .signature { margin-top: 40px; text-align: left; }
+        .signature-line { border-top: 1px solid #0f172a; width: 160px; padding-top: 4px; }
+        .signature-name { font-size: 12px; font-weight: bold; color: #0f172a; }
+        .signature-title { font-size: 9px; color: #64748b; text-transform: uppercase; letter-spacing: .5px; margin-top: 2px; }
+
+        .footer { position: fixed; bottom: 20px; left: 40px; right: 40px; font-size: 9px; color: #94a3b8; text-align: center; border-top: 1px solid #e2e8f0; padding-top: 6px; }
+    </style>
+</head>
+<body>
+
 @php
-    $businessName = \App\Models\Setting::get('business_name', config('app.name'));
-    $businessAddr = \App\Models\Setting::get('business_address');
-    $businessPhone = \App\Models\Setting::get('business_phone');
-    $businessEmail = \App\Models\Setting::get('business_email');
-    $businessTin = \App\Models\Setting::get('business_tin');
-    $bankDetails = \App\Models\Setting::get('bank_details');
-    $mobileMoney = \App\Models\Setting::get('mobile_money_instructions');
+    // Determine invoice title based on type
+    $title = match($invoice->invoice_type) {
+        'hosting_renewal', 'domain_renewal' => 'RENEWAL',
+        'hosting_subscription', 'domain_registration' => 'NEW SERVICE',
+        'computer_repair' => 'REPAIR',
+        'product_sale' => 'SALES',
+        'website_development' => 'PROJECT',
+        default => 'TAX',
+    };
+
+    $businessName   = \App\Models\Setting::get('business_name', 'LIGHTMAN COMPUTERS TECH');
+    $businessPhone  = \App\Models\Setting::get('business_phone', '+255 763872771');
+    $businessEmail  = \App\Models\Setting::get('business_email', 'info@lightmantz.com');
+    $businessVat    = (float) \App\Models\Setting::get('business_vat_percentage', 18);
+    $terms          = \App\Models\Setting::get('business_terms', '');
+    $signName       = \App\Models\Setting::get('business_signatory_name', 'Frank Kifuyo');
+    $signTitle      = \App\Models\Setting::get('business_signatory_title', 'SALES MANAGER');
+
+    // Subtotal from items; compute VAT if tax column is zero but VAT setting is > 0
+    $subtotal   = (float) $invoice->subtotal;
+    $discount   = (float) $invoice->discount;
+    $vatAmount  = (float) $invoice->tax;
+    if ($vatAmount <= 0 && $businessVat > 0) {
+        $vatAmount = round(($subtotal - $discount) * ($businessVat / 100), 2);
+    }
+    $total = $subtotal - $discount + $vatAmount;
+
+    $logoPath = public_path('images/logo.png');
 @endphp
 
+{{-- ===== Header ===== --}}
 <div class="header">
-    <div>
-        <div class="brand">{{ $businessName }}</div>
-        <div class="muted" style="font-size:11px;">
-            @if($businessAddr) {{ $businessAddr }}<br> @endif
-            @if($businessPhone) {{ $businessPhone }} @endif
-            @if($businessEmail) · {{ $businessEmail }} @endif
-            @if($businessTin) <br>TIN: {{ $businessTin }} @endif
+    <div class="header-left">
+        @if(file_exists($logoPath))
+            <img src="{{ $logoPath }}" alt="Logo">
+        @else
+            <div class="brand-text">{{ $businessName }}</div>
+        @endif
+        <div class="contact">
+            {{ $businessPhone }}<br>
+            {{ $businessEmail }}
         </div>
     </div>
-    <div style="text-align:right;">
-        <div class="h-title">INVOICE</div>
-        <div style="font-family:monospace;font-size:13px;">{{ $invoice->invoice_number }}</div>
-        <div class="muted" style="margin-top:4px;">
-            <span class="badge badge-{{ $invoice->status === 'partially_paid' ? 'partial' : $invoice->status }}">
-                {{ str_replace('_', ' ', $invoice->status) }}
-            </span>
+
+    <div class="header-right">
+        <div class="title-line">{{ $title }}</div>
+        <div class="title-main">INVOICE</div>
+    </div>
+</div>
+
+<hr class="hr-red">
+
+{{-- ===== Meta + Invoice To ===== --}}
+<div class="meta-row">
+    <div class="meta-left">
+        <div class="meta-line">
+            <strong>Invoice No :</strong> <span class="meta-value">{{ $invoice->invoice_number }}</span>
+        </div>
+        <div class="meta-line">
+            <strong>Invoice Date :</strong> <span class="meta-value">{{ $invoice->invoice_date->format('d/m/Y') }}</span>
+        </div>
+        <div class="meta-line">
+            <strong>Due Date :</strong> <span class="meta-value">{{ $invoice->due_date->format('d/m/Y') }}</span>
+        </div>
+    </div>
+
+    <div class="meta-right">
+        <div class="label-upper">Invoice to:</div>
+        <div class="meta-line">
+            <span class="meta-value">{{ $invoice->customer->name }}</span><br>
+            @if($invoice->customer->phone_primary)
+                <span>{{ $invoice->customer->phone_primary }}</span><br>
+            @endif
+            @if($invoice->customer->email)
+                <span>{{ $invoice->customer->email }}</span>
+            @endif
         </div>
     </div>
 </div>
 
-<div style="display:flex;gap:20px;margin-bottom:20px;">
-    <div style="flex:1;">
-        <div class="muted" style="font-size:10px;text-transform:uppercase;letter-spacing:.5px;">Bill To</div>
-        <div class="info-block">
-            <strong>{{ $invoice->customer->name }}</strong><br>
-            @if($invoice->customer->address) {{ $invoice->customer->address }}<br> @endif
-            @if($invoice->customer->city) {{ $invoice->customer->city }}@if($invoice->customer->region), {{ $invoice->customer->region }}@endif<br> @endif
-            @if($invoice->customer->email) {{ $invoice->customer->email }}<br> @endif
-            @if($invoice->customer->phone_primary) {{ $invoice->customer->phone_primary }} @endif
-            @if($invoice->customer->tin) <br>TIN: {{ $invoice->customer->tin }} @endif
-        </div>
-    </div>
-    <div style="width:240px;">
-        <div class="info-block"><strong>Invoice Date</strong> {{ $invoice->invoice_date->format('d/m/Y') }}</div>
-        <div class="info-block"><strong>Due Date</strong> {{ $invoice->due_date->format('d/m/Y') }}</div>
-        <div class="info-block"><strong>Type</strong> {{ ucfirst(str_replace('_', ' ', $invoice->invoice_type)) }}</div>
-    </div>
-</div>
-
+{{-- ===== Items ===== --}}
 <table class="items">
     <thead>
         <tr>
-            <th style="width:55%;">Description</th>
-            <th class="num" style="width:10%;">Qty</th>
-            <th class="num" style="width:15%;">Unit Price</th>
-            <th class="num" style="width:10%;">Discount</th>
-            <th class="num" style="width:15%;">Total</th>
+            <th style="width: 55%;">Item Description</th>
+            <th class="center" style="width: 20%;">Quantity</th>
+            <th class="num" style="width: 25%;">Amount (TZS)</th>
         </tr>
     </thead>
     <tbody>
         @foreach($invoice->items as $item)
             <tr>
                 <td>{{ $item->description }}</td>
-                <td class="num">{{ rtrim(rtrim(number_format($item->quantity, 2), '0'), '.') }}</td>
-                <td class="num">TZS {{ number_format($item->unit_price, 0) }}</td>
-                <td class="num">{{ $item->discount > 0 ? 'TZS ' . number_format($item->discount, 0) : '—' }}</td>
-                <td class="num">TZS {{ number_format($item->total, 0) }}</td>
+                <td class="center">
+                    {{ rtrim(rtrim(number_format($item->quantity, 2), '0'), '.') }} Pc
+                </td>
+                <td class="num">{{ number_format($item->total, 0) }}</td>
             </tr>
         @endforeach
     </tbody>
 </table>
 
-<table style="margin-top:16px;">
+{{-- ===== Totals ===== --}}
+<table class="totals">
     <tr>
-        <td style="width:55%;vertical-align:top;">
-            @if($invoice->notes)
-                <div class="muted" style="font-size:10px;text-transform:uppercase;">Notes</div>
-                <div style="font-size:11px;">{{ $invoice->notes }}</div>
-            @endif
-            @if($bankDetails || $mobileMoney)
-                <div style="margin-top:14px;" class="muted">
-                    <div style="font-size:10px;text-transform:uppercase;">Payment Instructions</div>
-                    @if($bankDetails) <div style="font-size:11px;white-space:pre-line;">{{ $bankDetails }}</div> @endif
-                    @if($mobileMoney) <div style="font-size:11px;white-space:pre-line;">{{ $mobileMoney }}</div> @endif
-                </div>
-            @endif
-        </td>
-        <td style="width:45%;">
-            <table class="totals">
-                <tr><td class="label">Subtotal</td><td class="value">TZS {{ number_format($invoice->subtotal, 0) }}</td></tr>
-                @if($invoice->discount > 0)
-                    <tr><td class="label">Discount</td><td class="value">- TZS {{ number_format($invoice->discount, 0) }}</td></tr>
-                @endif
-                @if($invoice->tax > 0)
-                    <tr><td class="label">Tax</td><td class="value">TZS {{ number_format($invoice->tax, 0) }}</td></tr>
-                @endif
-                <tr class="grand"><td class="label">Total Due</td><td class="value">TZS {{ number_format($invoice->total, 0) }}</td></tr>
-                @if($invoice->amount_paid > 0)
-                    <tr><td class="label">Amount Paid</td><td class="value">- TZS {{ number_format($invoice->amount_paid, 0) }}</td></tr>
-                    <tr><td class="label" style="font-weight:bold;">Outstanding</td><td class="value" style="color:#dc2626;">TZS {{ number_format($invoice->outstanding_balance, 0) }}</td></tr>
-                @endif
-            </table>
-        </td>
+        <td class="label">Subtotal</td>
+        <td class="value">{{ number_format($subtotal, 0) }}</td>
+    </tr>
+    <tr>
+        <td class="label">Discount ({{ rtrim(rtrim(number_format($discount, 2), '0'), '.') }})</td>
+        <td class="value">{{ number_format($discount, 0) }}</td>
+    </tr>
+    <tr>
+        <td class="label">VAT ({{ rtrim(rtrim(number_format($businessVat, 2), '0'), '.') }}%)</td>
+        <td class="value">{{ number_format($vatAmount, 0) }}</td>
+    </tr>
+    <tr class="grand">
+        <td class="label" style="color:#0f172a; font-weight:bold;">Total</td>
+        <td class="value">{{ number_format($total, 0) }}</td>
     </tr>
 </table>
-@endsection
+
+{{-- ===== Terms & Signature ===== --}}
+<div class="terms">
+    <div class="terms-title">Terms &amp; Conditions</div>
+    <div class="terms-body">{{ $terms }}</div>
+</div>
+
+<div class="signature">
+    <div class="signature-line">
+        <div class="signature-name">{{ $signName }}</div>
+        <div class="signature-title">{{ $signTitle }}</div>
+    </div>
+</div>
+
+<div class="footer">
+    {{ $businessName }}
+    @if(\App\Models\Setting::get('business_tin'))
+        · TIN: {{ \App\Models\Setting::get('business_tin') }}
+    @endif
+    · Generated {{ now()->format('d/m/Y H:i') }}
+</div>
+
+</body>
+</html>

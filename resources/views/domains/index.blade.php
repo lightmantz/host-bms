@@ -72,12 +72,11 @@
                             <td>
                                 @php
                                     $badge = match($d->status) {
-                                        'active'            => 'badge-success',
-                                        'expiring_soon'     => 'badge-warn',
-                                        'expired'           => 'badge-danger',
-                                        'suspended'         => 'badge-danger',
-                                        'cancelled'         => 'badge-muted',
-                                        default             => 'badge-info',
+                                        'active'        => 'badge-success',
+                                        'expiring_soon' => 'badge-warn',
+                                        'expired','suspended' => 'badge-danger',
+                                        'cancelled'     => 'badge-muted',
+                                        default         => 'badge-info',
                                     };
                                 @endphp
                                 <span class="{{ $badge }}">{{ ucfirst(str_replace('_',' ', $d->status)) }}</span>
@@ -86,6 +85,10 @@
                                 <a href="{{ route('domains.show', $d) }}" class="btn-secondary btn-sm" title="View"><i class="bi bi-eye"></i></a>
                                 <a href="{{ route('domains.edit', $d) }}" class="btn-secondary btn-sm" title="Edit"><i class="bi bi-pencil"></i></a>
                                 <a href="{{ route('domains.renew.form', $d) }}" class="btn-primary btn-sm" title="Renew"><i class="bi bi-arrow-repeat"></i></a>
+                                <form action="{{ route('domains.invoice', $d) }}" method="POST" class="inline">
+                                    @csrf
+                                    <button class="btn-secondary btn-sm" title="Generate Invoice"><i class="bi bi-receipt"></i></button>
+                                </form>
                             </td>
                         </tr>
                     @empty

@@ -5,7 +5,11 @@ namespace App\Http\Controllers;
 use App\Models\Customer;
 use App\Models\Domain;
 use App\Models\DomainRenewal;
+use App\Models\Invoice;
+use App\Models\InvoiceItem;
+use App\Models\Setting;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class DomainController extends Controller
@@ -29,10 +33,9 @@ class DomainController extends Controller
             $query->where('customer_id', $customerId);
         }
 
-        $domains = $query->orderBy('expiry_date')->paginate(15)->withQueryString();
-
+        $domains    = $query->orderBy('expiry_date')->paginate(15)->withQueryString();
         $extensions = Domain::select('extension')->distinct()->orderBy('extension')->pluck('extension');
-        $customers = Customer::orderBy('name')->get(['id', 'name', 'reference']);
+        $customers  = Customer::orderBy('name')->get(['id', 'name', 'reference']);
 
         return view('domains.index', compact('domains', 'extensions', 'customers'));
     }
@@ -42,8 +45,8 @@ class DomainController extends Controller
         return view('domains.create', [
             'domain' => new Domain([
                 'registration_date' => now(),
-                'status' => 'active',
-                'customer_id' => $request->integer('customer_id') ?: null,
+                'status'            => 'active',
+                'customer_id'       => $request->integer('customer_id') ?: null,
             ]),
             'customers' => Customer::where('status', 'active')->orderBy('name')->get(['id', 'name', 'reference']),
         ]);
@@ -51,14 +54,13 @@ class DomainController extends Controller
 
     public function store(Request $request)
     {
-        $data = $this->validated($request);
-        $data = $this->splitName($data);
+        $data = $this->splitName($this->validated($request));
 
         $domain = Domain::create($data);
         $domain->refreshStatus();
 
         return redirect()->route('domains.show', $domain)
-            ->with('success', "Domain '{$domain->name}' registered.");
+            ->with('success', "Domain '{$domain->full_name}' registered.");
     }
 
     public function show(Domain $domain)
@@ -70,15 +72,14 @@ class DomainController extends Controller
     public function edit(Domain $domain)
     {
         return view('domains.edit', [
-            'domain' => $domain,
+            'domain'    => $domain,
             'customers' => Customer::orderBy('name')->get(['id', 'name', 'reference']),
         ]);
     }
 
     public function update(Request $request, Domain $domain)
     {
-        $data = $this->validated($request, $domain->id);
-        $data = $this->splitName($data);
+        $data = $this->splitName($this->validated($request, $domain->id));
 
         $domain->update($data);
         $domain->refreshStatus();
@@ -127,6 +128,60 @@ class DomainController extends Controller
             ->with('success', 'Domain renewal recorded. New expiry: ' . $domain->fresh()->expiry_date->format('d/m/Y'));
     }
 
+    // ----- Invoice generation -----
+
+    public function generateInvoice(Domain $domain)
+    {
+        $existing = Invoice::where('reference_type', Domain::class)
+            ->where('reference_id', $domain->id)
+            ->whereIn('status', ['unpaid', 'partially_paid', 'overdue'])
+            ->first();
+
+        if ($existing) {
+            return redirect()->route('invoices.show', $existing)
+                ->with('success', "Invoice {$existing->invoice_number} already exists for this domain.");
+        }
+
+        $amount = (float) $domain->selling_price;
+        if ($amount <= 0) {
+            return back()->with('error', 'Domain has no selling price set.');
+        }
+
+        $invoice = DB::transaction(function () use ($domain, $amount) {
+            $invoice = Invoice::create([
+                'invoice_number'      => Invoice::generateNumber(),
+                'customer_id'         => $domain->customer_id,
+                'invoice_type'        => 'domain_renewal',
+                'invoice_date'        => now(),
+                'due_date'            => now()->addDays((int) Setting::get('payment_terms_days', 7)),
+                'subtotal'            => $amount,
+                'discount'            => 0,
+                'tax'                 => 0,
+                'total'               => $amount,
+                'amount_paid'         => 0,
+                'outstanding_balance' => $amount,
+                'status'              => 'unpaid',
+                'reference_type'      => Domain::class,
+                'reference_id'        => $domain->id,
+                'notes'               => "Domain renewal — {$domain->full_name}",
+            ]);
+
+            InvoiceItem::create([
+                'invoice_id'  => $invoice->id,
+                'description' => "Domain renewal — {$domain->full_name}",
+                'quantity'    => 1,
+                'unit_price'  => $amount,
+                'discount'    => 0,
+                'total'       => $amount,
+            ]);
+
+            return $invoice;
+        });
+
+        return redirect()->route('invoices.show', $invoice)
+            ->with('success', "Invoice {$invoice->invoice_number} generated for {$domain->full_name}.");
+    }
+
     // ----- Helpers -----
 
     private function validated(Request $request, ?int $ignoreId = null): array
@@ -154,11 +209,9 @@ class DomainController extends Controller
 
     private function splitName(array $data): array
     {
-        // If user typed "example.co.tz" and extension is ".co.tz", normalize to base name.
         if (! empty($data['extension']) && str_ends_with($data['name'], $data['extension'])) {
             $data['name'] = substr($data['name'], 0, -strlen($data['extension']));
         }
-        // Store extension with leading dot
         if (! empty($data['extension']) && ! str_starts_with($data['extension'], '.')) {
             $data['extension'] = '.' . $data['extension'];
         }

@@ -30,7 +30,6 @@ class AuthenticatedSessionController extends Controller
 
         $user = Auth::user();
 
-        // Block inactive users
         if (isset($user->is_active) && ! $user->is_active) {
             AuditLog::record('login_blocked_inactive', $user);
             Auth::logout();

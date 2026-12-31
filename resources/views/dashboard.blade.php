@@ -4,34 +4,63 @@
 @section('subtitle', 'Business performance at a glance')
 
 @section('actions')
-    <a href="{{ route('customers.create') }}" class="btn-primary btn-sm">
-        <i class="bi bi-plus-lg"></i> New Customer
-    </a>
+    @can('customers.create')
+        <a href="{{ route('customers.create') }}" class="btn-primary btn-sm">
+            <i class="bi bi-plus-lg"></i> New Customer
+        </a>
+    @endcan
 @endsection
 
 @section('content')
+
+    @php
+        $tones = [
+            'brand'   => ['bg' => 'bg-brand-50',   'text' => 'text-brand-600'],
+            'sky'     => ['bg' => 'bg-sky-50',     'text' => 'text-sky-600'],
+            'emerald' => ['bg' => 'bg-emerald-50', 'text' => 'text-emerald-600'],
+            'amber'   => ['bg' => 'bg-amber-50',   'text' => 'text-amber-600'],
+            'red'     => ['bg' => 'bg-red-50',     'text' => 'text-red-600'],
+            'slate'   => ['bg' => 'bg-slate-100',  'text' => 'text-slate-600'],
+        ];
+    @endphp
 
     {{-- ===== KPI row 1 ===== --}}
     <div class="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
         @php
             $kpis = [
-                ['label' => 'Customers',            'value' => $totalCustomers,        'icon' => 'bi-people',              'tone' => 'brand'],
-                ['label' => 'Active Subscriptions', 'value' => $activeSubscriptions,   'icon' => 'bi-cloud',               'tone' => 'sky'],
-                ['label' => 'Registered Domains',   'value' => $registeredDomains,     'icon' => 'bi-globe',               'tone' => 'emerald'],
-                ['label' => 'Expiring (30 days)',   'value' => $expiringSubscriptions, 'icon' => 'bi-hourglass-split',     'tone' => 'amber'],
-            ];
-            $tones = [
-                'brand'   => ['bg' => 'bg-brand-50',   'text' => 'text-brand-600'],
-                'sky'     => ['bg' => 'bg-sky-50',     'text' => 'text-sky-600'],
-                'emerald' => ['bg' => 'bg-emerald-50', 'text' => 'text-emerald-600'],
-                'amber'   => ['bg' => 'bg-amber-50',   'text' => 'text-amber-600'],
-                'red'     => ['bg' => 'bg-red-50',     'text' => 'text-red-600'],
-                'slate'   => ['bg' => 'bg-slate-100',  'text' => 'text-slate-600'],
+                [
+                    'label' => 'Customers',
+                    'value' => $totalCustomers,
+                    'icon'  => 'bi-people',
+                    'tone'  => 'brand',
+                    'url'   => route('customers.index'),
+                ],
+                [
+                    'label' => 'Active Subscriptions',
+                    'value' => $activeSubscriptions,
+                    'icon'  => 'bi-cloud',
+                    'tone'  => 'sky',
+                    'url'   => route('subscriptions.index', ['status' => 'active']),
+                ],
+                [
+                    'label' => 'Registered Domains',
+                    'value' => $registeredDomains,
+                    'icon'  => 'bi-globe',
+                    'tone'  => 'emerald',
+                    'url'   => route('domains.index', ['status' => 'active']),
+                ],
+                [
+                    'label' => 'Expiring (30 days)',
+                    'value' => $expiringSubscriptions,
+                    'icon'  => 'bi-hourglass-split',
+                    'tone'  => 'amber',
+                    'url'   => route('subscriptions.index', ['status' => 'expiring_soon']),
+                ],
             ];
         @endphp
 
         @foreach($kpis as $k)
-            <div class="card">
+            <a href="{{ $k['url'] }}" class="card block transition hover:shadow-md hover:ring-brand-300">
                 <div class="flex items-center justify-between p-5">
                     <div>
                         <p class="text-xs font-medium text-slate-500">{{ $k['label'] }}</p>
@@ -41,7 +70,7 @@
                         <i class="bi {{ $k['icon'] }} text-lg {{ $tones[$k['tone']]['text'] }}"></i>
                     </span>
                 </div>
-            </div>
+            </a>
         @endforeach
     </div>
 
@@ -49,14 +78,38 @@
     <div class="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
         @php
             $alerts = [
-                ['label' => 'Expired Subscriptions', 'value' => $expiredSubscriptions, 'icon' => 'bi-x-octagon',       'tone' => 'red'],
-                ['label' => 'Expiring Domains',      'value' => $expiringDomains,      'icon' => 'bi-hourglass',       'tone' => 'amber'],
-                ['label' => 'Unpaid Invoices',       'value' => $unpaidInvoices,       'icon' => 'bi-receipt',         'tone' => 'slate'],
-                ['label' => 'Overdue Invoices',      'value' => $overdueInvoices,      'icon' => 'bi-exclamation-octagon','tone' => 'red'],
+                [
+                    'label' => 'Expired Subscriptions',
+                    'value' => $expiredSubscriptions,
+                    'icon'  => 'bi-x-octagon',
+                    'tone'  => 'red',
+                    'url'   => route('subscriptions.index', ['status' => 'expired']),
+                ],
+                [
+                    'label' => 'Expiring Domains',
+                    'value' => $expiringDomains,
+                    'icon'  => 'bi-hourglass',
+                    'tone'  => 'amber',
+                    'url'   => route('domains.index', ['status' => 'expiring_soon']),
+                ],
+                [
+                    'label' => 'Unpaid Invoices',
+                    'value' => $unpaidInvoices,
+                    'icon'  => 'bi-receipt',
+                    'tone'  => 'slate',
+                    'url'   => route('invoices.index', ['status' => 'unpaid']),
+                ],
+                [
+                    'label' => 'Overdue Invoices',
+                    'value' => $overdueInvoices,
+                    'icon'  => 'bi-exclamation-octagon',
+                    'tone'  => 'red',
+                    'url'   => route('invoices.index', ['status' => 'overdue']),
+                ],
             ];
         @endphp
         @foreach($alerts as $k)
-            <div class="card">
+            <a href="{{ $k['url'] }}" class="card block transition hover:shadow-md hover:ring-brand-300">
                 <div class="flex items-center justify-between p-5">
                     <div>
                         <p class="text-xs font-medium text-slate-500">{{ $k['label'] }}</p>
@@ -66,7 +119,7 @@
                         <i class="bi {{ $k['icon'] }} text-lg {{ $tones[$k['tone']]['text'] }}"></i>
                     </span>
                 </div>
-            </div>
+            </a>
         @endforeach
     </div>
 
@@ -74,14 +127,38 @@
     <div class="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
         @php
             $money = [
-                ['label' => 'Total Income',   'value' => $totalIncome,        'icon' => 'bi-arrow-down-circle', 'tone' => 'emerald'],
-                ['label' => 'Total Expenses', 'value' => $totalExpenses,      'icon' => 'bi-arrow-up-circle',   'tone' => 'red'],
-                ['label' => 'Total Sales',    'value' => $totalSales,         'icon' => 'bi-graph-up-arrow',    'tone' => 'brand'],
-                ['label' => 'Outstanding',    'value' => $outstandingBalance, 'icon' => 'bi-exclamation-circle','tone' => 'amber'],
+                [
+                    'label' => 'Total Income',
+                    'value' => $totalIncome,
+                    'icon'  => 'bi-arrow-down-circle',
+                    'tone'  => 'emerald',
+                    'url'   => route('payments.index'),
+                ],
+                [
+                    'label' => 'Total Expenses',
+                    'value' => $totalExpenses,
+                    'icon'  => 'bi-arrow-up-circle',
+                    'tone'  => 'red',
+                    'url'   => route('expenses.index'),
+                ],
+                [
+                    'label' => 'Total Sales',
+                    'value' => $totalSales,
+                    'icon'  => 'bi-graph-up-arrow',
+                    'tone'  => 'brand',
+                    'url'   => route('reports.sales'),
+                ],
+                [
+                    'label' => 'Outstanding',
+                    'value' => $outstandingBalance,
+                    'icon'  => 'bi-exclamation-circle',
+                    'tone'  => 'amber',
+                    'url'   => route('invoices.index', ['status' => 'unpaid']),
+                ],
             ];
         @endphp
         @foreach($money as $m)
-            <div class="card">
+            <a href="{{ $m['url'] }}" class="card block transition hover:shadow-md hover:ring-brand-300">
                 <div class="flex items-start justify-between p-5">
                     <div class="min-w-0">
                         <p class="text-xs font-medium text-slate-500">{{ $m['label'] }}</p>
@@ -94,7 +171,7 @@
                         <i class="bi {{ $m['icon'] }} text-lg {{ $tones[$m['tone']]['text'] }}"></i>
                     </span>
                 </div>
-            </div>
+            </a>
         @endforeach
     </div>
 
@@ -103,7 +180,7 @@
         <div class="card lg:col-span-2">
             <div class="card-header flex items-center justify-between">
                 <span>Income vs Expenses (Last 6 Months)</span>
-                <span class="text-[11px] font-normal text-slate-400">TZS</span>
+                <a href="{{ route('reports.financial') }}" class="text-[11px] font-normal text-brand-600 hover:underline">View report →</a>
             </div>
             <div class="card-body">
                 <canvas id="chartMonthly" height="120"></canvas>
@@ -124,7 +201,7 @@
 
     {{-- ===== Operational strip ===== --}}
     <div class="mt-6 grid grid-cols-1 gap-4 md:grid-cols-3">
-        <div class="card flex items-center gap-4 p-5">
+        <a href="{{ route('repair-jobs.index') }}" class="card flex items-center gap-4 p-5 transition hover:shadow-md hover:ring-brand-300">
             <span class="grid h-11 w-11 place-items-center rounded-xl bg-amber-50 text-amber-600">
                 <i class="bi bi-wrench-adjustable text-lg"></i>
             </span>
@@ -132,8 +209,8 @@
                 <p class="text-xs text-slate-500">Pending Repair Jobs</p>
                 <p class="text-xl font-bold text-slate-800">{{ $pendingRepairs }}</p>
             </div>
-        </div>
-        <div class="card flex items-center gap-4 p-5">
+        </a>
+        <a href="{{ route('projects.index') }}" class="card flex items-center gap-4 p-5 transition hover:shadow-md hover:ring-brand-300">
             <span class="grid h-11 w-11 place-items-center rounded-xl bg-brand-50 text-brand-600">
                 <i class="bi bi-kanban text-lg"></i>
             </span>
@@ -141,8 +218,8 @@
                 <p class="text-xs text-slate-500">Active Projects</p>
                 <p class="text-xl font-bold text-slate-800">{{ $activeProjects }}</p>
             </div>
-        </div>
-        <div class="card flex items-center gap-4 p-5">
+        </a>
+        <a href="{{ route('products.index', ['low_stock' => 1]) }}" class="card flex items-center gap-4 p-5 transition hover:shadow-md hover:ring-brand-300">
             <span class="grid h-11 w-11 place-items-center rounded-xl bg-red-50 text-red-600">
                 <i class="bi bi-box text-lg"></i>
             </span>
@@ -150,7 +227,7 @@
                 <p class="text-xs text-slate-500">Low Stock Products</p>
                 <p class="text-xl font-bold text-slate-800">{{ $lowStockProducts }}</p>
             </div>
-        </div>
+        </a>
     </div>
 
 @endsection
